@@ -311,7 +311,9 @@ export function registerMerchantContextTools(
       description:
         "Search cached merchant records by sourced offer, place, price, timing, policy, action support, and freshness. Payment and adoption never change order.",
       inputSchema: {
-        item_or_service: itemOrService,
+        item_or_service: itemOrService.describe(
+          "Text to find in the offer name or description, such as 'preflight'",
+        ),
         geography: z
           .string()
           .min(1)
@@ -348,29 +350,54 @@ export function registerMerchantContextTools(
       },
       annotations: freeReadAnnotations(),
     },
-    async (input) =>
-      jsonToolResult(
-        await requireService(service).search(
-          clientContext(input.client_id ?? defaultClientId),
-          {
-            item_or_service: input.item_or_service,
-            geography: input.geography,
-            maximum_price:
-              input.maximum_price_amount !== undefined &&
-              input.maximum_price_currency !== undefined
-                ? {
-                    amount: input.maximum_price_amount,
-                    currency: input.maximum_price_currency,
-                  }
-                : undefined,
-            timing: input.timing,
-            policy: input.policy,
-            action_type: input.action_type,
-            freshness: input.freshness,
-            max_stale_seconds: input.max_stale_seconds,
-          },
-        ),
-      ),
+    async ({
+      maximum_price_amount: amount,
+      maximum_price_currency: currency,
+      ...input
+    }) => {
+      if ((amount === undefined) !== (currency === undefined)) {
+        const missing =
+          amount === undefined
+            ? "maximum_price_amount"
+            : "maximum_price_currency";
+        return {
+          ...jsonToolResult({
+            error: {
+              code: "invalid_price_filter",
+              message: `Supply ${missing} or omit both price fields.`,
+            },
+          }),
+          isError: true,
+        };
+      }
+
+      const matches = await requireService(service).search(
+        clientContext(input.client_id ?? defaultClientId),
+        {
+          item_or_service: input.item_or_service,
+          geography: input.geography,
+          maximum_price:
+            amount !== undefined && currency !== undefined
+              ? { amount, currency }
+              : undefined,
+          timing: input.timing,
+          policy: input.policy,
+          action_type: input.action_type,
+          freshness: input.freshness,
+          max_stale_seconds: input.max_stale_seconds,
+        },
+      );
+      const result = jsonToolResult(matches);
+
+      if (matches.length === 0) {
+        result.content.push({
+          type: "text",
+          text: "No cached merchant records match these filters. If you know the merchant URL, call resolve_merchant.",
+        });
+      }
+
+      return result;
+    },
   );
 
   server.registerTool(
