@@ -1,6 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   buildPaymentObservation,
@@ -77,6 +77,94 @@ describe("merchant context MCP server", () => {
     expect(result.tools[7].annotations).toMatchObject({
       readOnlyHint: false,
       openWorldHint: true,
+    });
+  });
+
+  describe("search_merchants", () => {
+    const search = vi.fn<MerchantService["search"]>();
+    let client: Client;
+
+    beforeEach(async () => {
+      search.mockReset().mockResolvedValue([]);
+      const server = createMerchantContextServer(
+        {
+          network: "base-sepolia",
+          recipient: "0x0000000000000000000000000000000000000001",
+        },
+        { search } as unknown as MerchantService,
+      );
+      client = new Client({ name: "test-client", version: "1.0.0" });
+      const [clientTransport, serverTransport] =
+        InMemoryTransport.createLinkedPair();
+      await Promise.all([
+        server.connect(serverTransport),
+        client.connect(clientTransport),
+      ]);
+      closeCallbacks.push(
+        () => client.close(),
+        () => server.close(),
+      );
+    });
+
+    it("explains that a valid empty result is a cache miss", async () => {
+      const result = await client.callTool({
+        name: "search_merchants",
+        arguments: { item_or_service: "tea" },
+      });
+
+      expect(result.isError).not.toBe(true);
+      expect(result.content).toEqual([
+        { type: "text", text: "[]" },
+        {
+          type: "text",
+          text: expect.stringContaining("No cached merchant records match"),
+        },
+      ]);
+      expect(search).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ item_or_service: "tea" }),
+      );
+    });
+
+    it.each([
+      [{ maximum_price_amount: 25.5 }, "maximum_price_currency"],
+      [{ maximum_price_currency: "USD" }, "maximum_price_amount"],
+    ])("identifies the missing price field for %j", async (input, missing) => {
+      const result = await client.callTool({
+        name: "search_merchants",
+        arguments: input,
+      });
+
+      expect(result.isError).toBe(true);
+      expect(result.content).toEqual([
+        { type: "text", text: expect.stringContaining(`Supply ${missing}`) },
+      ]);
+      expect(search).not.toHaveBeenCalled();
+    });
+
+    it("applies a zero price cap and preserves matching result bodies", async () => {
+      const matches = [{ origin: "https://merchant.example" }];
+      search.mockResolvedValue(matches as Awaited<ReturnType<typeof search>>);
+
+      const result = await client.callTool({
+        name: "search_merchants",
+        arguments: {
+          item_or_service: "preflight",
+          maximum_price_amount: 0,
+          maximum_price_currency: "USD",
+        },
+      });
+
+      expect(result.isError).not.toBe(true);
+      expect(result.content).toEqual([
+        { type: "text", text: JSON.stringify(matches) },
+      ]);
+      expect(search).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          maximum_price: { amount: 0, currency: "USD" },
+        }),
+      );
     });
   });
 
