@@ -68,6 +68,7 @@ describe("merchant context MCP server", () => {
     expect(client.getInstructions()).toContain(
       "get explicit human approval for the paid refresh",
     );
+    expect(client.getInstructions()).toContain("Use submit_feedback once");
 
     const result = await client.listTools();
 
@@ -81,6 +82,7 @@ describe("merchant context MCP server", () => {
       "preflight",
       "refresh_merchant",
       "inspect_merchant",
+      "submit_feedback",
     ]);
     for (const tool of result.tools) {
       for (const [name, field] of Object.entries(

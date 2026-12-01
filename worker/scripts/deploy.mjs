@@ -236,7 +236,8 @@ async function verifyEndpoint(endpoint) {
       !names.includes("preflight") ||
       !names.includes("check_merchant") ||
       !names.includes("refresh_merchant") ||
-      !names.includes("inspect_merchant")
+      !names.includes("inspect_merchant") ||
+      !names.includes("submit_feedback")
     ) {
       throw new Error("MCP tool list is incomplete");
     }

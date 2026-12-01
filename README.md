@@ -95,6 +95,7 @@ The [`worker`](worker) directory contains the hosted MCP service under test. It 
 - `check_merchant`, a free merchant-site diagnostic;
 - `refresh_merchant`, a $0.01 x402 fresh inspection that needs explicit approval;
 - `inspect_merchant`, a first-release compatibility alias for paid refresh;
+- `submit_feedback`, a free report about a problem using Merchant Context;
 - direct HTTP routes under `/v1`; and
 - `/.well-known/merchant-context`, a public service record for agents and registries.
 

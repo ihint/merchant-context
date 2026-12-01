@@ -15,6 +15,8 @@
     "audit:check": "node scripts/audit.mjs"
   },
   "dependencies": {
+    "@backloop/mcp": "0.2.0",
+    "@backloop/sdk": "0.2.0",
     "@coinbase/x402": "^2.1.0",
     "@modelcontextprotocol/client": "2.4.0",
     "@modelcontextprotocol/sdk": "1.32.2",
