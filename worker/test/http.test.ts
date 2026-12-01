@@ -67,6 +67,12 @@ describe("public HTTP surface", () => {
           approval_required: true,
           role: "compatibility_alias",
         },
+        {
+          name: "submit_feedback",
+          price_usd: 0,
+          payment: "none",
+          role: "feedback",
+        },
       ],
     });
   });

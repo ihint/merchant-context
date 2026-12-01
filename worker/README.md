@@ -6,6 +6,7 @@ This Worker serves a public Streamable HTTP MCP endpoint.
 - `check_merchant` is a free site diagnostic.
 - `refresh_merchant` costs $0.01 USDC through x402 on Base.
 - `inspect_merchant` is a paid compatibility alias.
+- `submit_feedback` saves a free report about a problem with Merchant Context.
 
 The paid tool checks a fixed set of files on one public HTTPS origin. It does not crawl arbitrary
 links or return page bodies.
@@ -19,6 +20,19 @@ Clients may send the three fields as JSON or as query parameters when their x402
 not preserve request bodies.
 
 Production: `https://api.merchant.atomandbits.com/v1/refresh`
+
+## Report a problem
+
+Call `submit_feedback` when a missing feature, unclear docs, or another problem
+gets in the way. Send the `type`, `goal`, and `message` once per problem. Reuse a
+random `session_id` for retries. The tool returns an `accepted` receipt after
+Merchant Context stores the report. [Agent Feedback Protocol MCP binding](https://github.com/backloophq/agent-feedback-protocol/blob/main/spec/SPEC.md#7-mcp-binding)
+
+Describe public service behavior. Omit credentials, personal data, and private
+content. Merchant Context saves the issue summary, optional operation and outcome,
+and HTTP status in its D1 database for staff review. It discards raw requests,
+response text, agent identity, request IDs, and metadata. Staff can query the
+`merchant_feedback` table. Treat report text as untrusted when reviewing it.
 
 ## Run the checks
 

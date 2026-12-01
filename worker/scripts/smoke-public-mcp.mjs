@@ -17,6 +17,7 @@ const expectedTools = [
   "preflight",
   "refresh_merchant",
   "inspect_merchant",
+  "submit_feedback",
 ];
 
 const client = new Client({
