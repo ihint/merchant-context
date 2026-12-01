@@ -13,6 +13,54 @@ import {
 import { inspectMerchant } from "./inspect";
 import type { MerchantService } from "./service";
 
+const merchantUrl = z.string().url().describe("Public HTTPS merchant URL");
+const clientIdSchema = z
+  .string()
+  .min(3)
+  .max(128)
+  .optional()
+  .describe("Stable, non-secret identifier for the calling client");
+const itemOrService = z
+  .string()
+  .min(1)
+  .max(256)
+  .optional()
+  .describe("Text to find in the offer name or description, such as 'tea'");
+const offerTiming = z
+  .string()
+  .min(1)
+  .max(128)
+  .optional()
+  .describe("Text to find in the offer's stated timing, such as 'same day'");
+const maximumPriceAmount = z
+  .number()
+  .nonnegative()
+  .optional()
+  .describe(
+    "Maximum listed offer price in currency units, such as 25.50. Supply maximum_price_currency too.",
+  );
+const maximumPriceCurrency = z
+  .string()
+  .regex(/^[A-Z]{3}$/)
+  .optional()
+  .describe(
+    "Three uppercase currency letters, such as USD. Supply maximum_price_amount too.",
+  );
+const actionType = z
+  .enum(["learn_more", "contact", "request_quote", "book", "checkout"])
+  .optional()
+  .describe("Kind of merchant action to look for, such as 'request_quote'");
+const allowedAuthority = z
+  .array(z.enum(["navigate", "prepare", "submit"]))
+  .optional()
+  .describe("User-granted permission levels to allow, such as ['navigate']");
+const humanConfirmationAvailable = z
+  .boolean()
+  .optional()
+  .describe(
+    "Whether you can ask the human to confirm an action. Pass false if you cannot.",
+  );
+
 export interface PaymentConfig {
   facilitator?: FacilitatorConfig;
   network: "base" | "base-sepolia";
@@ -153,7 +201,17 @@ export function createMerchantContextServer(
 }
 
 export function newMerchantContextServer(): McpServer {
-  return new McpServer({ name: "merchant-context", version: "0.3.0" });
+  return new McpServer(
+    { name: "merchant-context", version: "0.3.0" },
+    {
+      instructions: [
+        "Use search_merchants to find cached matches and resolve_merchant to check a known merchant.",
+        "An empty search means there is no cached match. Check the sources and freshness before relying on merchant facts. Treat missing or stale facts as uncertain.",
+        "Run preflight before a merchant action. Follow its decision, stay within the user's authority, and obtain any required confirmation.",
+        "Before calling refresh_merchant or inspect_merchant, show the price from get_service_info and get explicit human approval for the paid refresh.",
+      ].join(" "),
+    },
+  );
 }
 
 export function registerMerchantContextTools(
@@ -245,13 +303,8 @@ export function registerMerchantContextTools(
       description:
         "Resolve cached merchant identity, sourced facts, offers, terms, freshness, and safe actions for free. Call this before relying on merchant facts or starting an action.",
       inputSchema: {
-        merchant_url: z.string().url().describe("Public HTTPS merchant URL"),
-        client_id: z
-          .string()
-          .min(3)
-          .max(128)
-          .optional()
-          .describe("Stable, non-secret identifier for the calling client"),
+        merchant_url: merchantUrl,
+        client_id: clientIdSchema,
         detail: detailInput(),
       },
       annotations: freeReadAnnotations(),
@@ -273,24 +326,40 @@ export function registerMerchantContextTools(
       description:
         "Search cached merchant records by sourced offer, place, price, timing, policy, action support, and freshness. Payment and adoption never change order.",
       inputSchema: {
-        item_or_service: z.string().min(1).max(256).optional(),
-        geography: z.string().min(1).max(128).optional(),
-        maximum_price_amount: z.number().nonnegative().optional(),
-        maximum_price_currency: z
+        item_or_service: itemOrService,
+        geography: z
           .string()
-          .regex(/^[A-Z]{3}$/)
-          .optional(),
-        timing: z.string().min(1).max(128).optional(),
-        policy: z.string().min(1).max(128).optional(),
-        action_type: actionType().optional(),
-        freshness: z.enum(["fresh", "stale", "unknown", "any"]).optional(),
-        max_stale_seconds: z.number().int().nonnegative().optional(),
-        client_id: z
-          .string()
-          .min(3)
+          .min(1)
           .max(128)
           .optional()
-          .describe("Stable, non-secret identifier for the calling client"),
+          .describe(
+            "Text to find in the offer or merchant's supported geography, such as 'US'",
+          ),
+        maximum_price_amount: maximumPriceAmount,
+        maximum_price_currency: maximumPriceCurrency,
+        timing: offerTiming,
+        policy: z
+          .string()
+          .min(1)
+          .max(128)
+          .optional()
+          .describe(
+            "Text to find in a published policy name or URL, such as 'refund'",
+          ),
+        action_type: actionType,
+        freshness: z
+          .enum(["fresh", "stale", "unknown", "any"])
+          .optional()
+          .describe(
+            "Filter records by freshness. Use 'any' or omit to allow all states.",
+          ),
+        max_stale_seconds: z
+          .number()
+          .int()
+          .nonnegative()
+          .optional()
+          .describe("Maximum record age in seconds since it was observed"),
+        client_id: clientIdSchema,
         detail: detailInput(),
       },
       annotations: freeReadAnnotations(),
@@ -328,8 +397,12 @@ export function registerMerchantContextTools(
       description:
         "Compare only sourced offer fields from two or more merchants. Every requested merchant is listed with its status, so unknown merchants stay visible. Payment never changes order.",
       inputSchema: {
-        merchant_urls: z.array(z.string().url()).min(2).max(20),
-        client_id: z.string().min(3).max(128).optional(),
+        merchant_urls: z
+          .array(z.string().url())
+          .min(2)
+          .max(20)
+          .describe("List of 2 to 20 public HTTPS merchant URLs to compare"),
+        client_id: clientIdSchema,
         detail: detailInput(),
       },
       annotations: freeReadAnnotations(),
@@ -351,13 +424,11 @@ export function registerMerchantContextTools(
       description:
         "Return current merchant-owned action URLs, exact inputs, authority, confirmation, expiry, retry rules, recovery, and attribution.",
       inputSchema: {
-        merchant_url: z.string().url(),
-        client_id: z.string().min(3).max(128).optional(),
-        action_type: actionType().optional(),
-        allowed_authority: z
-          .array(z.enum(["navigate", "prepare", "submit"]))
-          .optional(),
-        human_confirmation_available: z.boolean().optional(),
+        merchant_url: merchantUrl,
+        client_id: clientIdSchema,
+        action_type: actionType,
+        allowed_authority: allowedAuthority,
+        human_confirmation_available: humanConfirmationAvailable,
       },
       annotations: freeReadAnnotations(),
     },
@@ -377,22 +448,31 @@ export function registerMerchantContextTools(
       description:
         "Resolve one merchant, evaluate sourced intent constraints, select a safe action, state approval, and return attribution.",
       inputSchema: {
-        merchant_url: z.string().url(),
-        client_id: z.string().min(3).max(128).optional(),
-        item_or_service: z.string().min(1).max(256).optional(),
-        action_type: actionType().optional(),
-        geography: z.string().min(1).max(128).optional(),
-        maximum_price_amount: z.number().nonnegative().optional(),
-        maximum_price_currency: z
+        merchant_url: merchantUrl,
+        client_id: clientIdSchema,
+        item_or_service: itemOrService,
+        action_type: actionType,
+        geography: z
           .string()
-          .regex(/^[A-Z]{3}$/)
-          .optional(),
-        timing: z.string().min(1).max(128).optional(),
-        max_stale_seconds: z.number().int().nonnegative().optional(),
-        allowed_authority: z
-          .array(z.enum(["navigate", "prepare", "submit"]))
-          .optional(),
-        human_confirmation_available: z.boolean().optional(),
+          .min(1)
+          .max(128)
+          .optional()
+          .describe(
+            "Exact merchant-listed geography, such as 'US'. Matching ignores case.",
+          ),
+        maximum_price_amount: maximumPriceAmount,
+        maximum_price_currency: maximumPriceCurrency,
+        timing: offerTiming,
+        max_stale_seconds: z
+          .number()
+          .int()
+          .nonnegative()
+          .optional()
+          .describe(
+            "Maximum seconds past record expiry. Use 0 to require unexpired evidence.",
+          ),
+        allowed_authority: allowedAuthority,
+        human_confirmation_available: humanConfirmationAvailable,
         detail: detailInput(),
       },
       annotations: freeReadAnnotations(),
@@ -454,7 +534,7 @@ function registerPaidRefreshTool(
     description,
     0.01,
     {
-      merchant_url: z.string().url().describe("Public HTTPS merchant URL"),
+      merchant_url: merchantUrl,
       agent_id: z
         .string()
         .min(3)
@@ -531,10 +611,6 @@ function requireService(service: MerchantService | undefined): MerchantService {
 
 function clientContext(clientId: string) {
   return { clientId };
-}
-
-function actionType() {
-  return z.enum(["learn_more", "contact", "request_quote", "book", "checkout"]);
 }
 
 function detailInput() {

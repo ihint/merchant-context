@@ -44,7 +44,7 @@ describe("merchant context MCP server", () => {
     vi.unstubAllGlobals();
   });
 
-  it("advertises a free service record and a priced inspection tool", async () => {
+  it("publishes connection instructions and describes every tool input", async () => {
     const server = createMerchantContextServer({
       network: "base-sepolia",
       recipient: "0x0000000000000000000000000000000000000001",
@@ -62,6 +62,13 @@ describe("merchant context MCP server", () => {
       () => server.close(),
     );
 
+    expect(client.getInstructions()).toContain(
+      "Run preflight before a merchant action",
+    );
+    expect(client.getInstructions()).toContain(
+      "get explicit human approval for the paid refresh",
+    );
+
     const result = await client.listTools();
 
     expect(result.tools.map((tool) => tool.name)).toEqual([
@@ -75,6 +82,15 @@ describe("merchant context MCP server", () => {
       "refresh_merchant",
       "inspect_merchant",
     ]);
+    for (const tool of result.tools) {
+      for (const [name, field] of Object.entries(
+        tool.inputSchema.properties ?? {},
+      )) {
+        expect(field, `${tool.name}.${name}`).toMatchObject({
+          description: expect.stringMatching(/\S/),
+        });
+      }
+    }
     expect(result.tools[0].annotations).toMatchObject({
       readOnlyHint: true,
       destructiveHint: false,

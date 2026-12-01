@@ -306,7 +306,7 @@ async function main() {
   run("npm", ["test"]);
   run("npm", ["run", "typecheck"]);
   run("npm", ["run", "format:check"]);
-  run("npm", ["audit", "--audit-level=high"]);
+  run("npm", ["run", "audit:check"]);
   run("npx", ["wrangler", "deploy", "--dry-run"]);
   run("npx", ["wrangler", "whoami"]);
 
