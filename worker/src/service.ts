@@ -1,3 +1,4 @@
+import { hashAccount, type FeedbackAck } from "@backloop/sdk";
 import { D1Catalog, type CatalogResolution } from "./catalog";
 import { compareOffers } from "./compare";
 import type {
@@ -16,6 +17,7 @@ import {
   type SignedMerchantReceipt,
 } from "./events";
 import { inspectMerchant } from "./inspect";
+import type { MerchantFeedbackReport } from "./feedback";
 import { preflight } from "./preflight";
 import type {
   MerchantRecordStore,
@@ -144,6 +146,38 @@ export class MerchantService {
     request: SafeActionsRequest = {},
   ) {
     return getSafeActions(await this.resolve(merchantUrl, client), request);
+  }
+
+  async submitFeedback(
+    report: MerchantFeedbackReport,
+    taskId?: string,
+  ): Promise<FeedbackAck> {
+    const reportJson = JSON.stringify(report);
+    const id = `fb_${
+      taskId
+        ? await hashAccount(
+            JSON.stringify(["merchant-feedback", taskId, reportJson]),
+            this.options.attributionSecret,
+          )
+        : crypto.randomUUID()
+    }`;
+    const row = await this.options.database
+      .prepare(
+        `INSERT INTO merchant_feedback (id, received_at, report_json, internal)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET id = excluded.id
+         RETURNING received_at`,
+      )
+      .bind(
+        id,
+        (this.options.now?.() ?? new Date()).toISOString(),
+        reportJson,
+        this.isInternalTraffic() ? 1 : 0,
+      )
+      .first<{ received_at: string }>();
+
+    if (!row) throw new Error("Feedback record was not saved");
+    return { id, status: "accepted", received_at: row.received_at };
   }
 
   async recordEvent(input: {

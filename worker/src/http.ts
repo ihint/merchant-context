@@ -97,6 +97,12 @@ export function handlePublicRequest(
             role: "compatibility_alias",
             approval_required: true,
           },
+          {
+            name: "submit_feedback",
+            price_usd: 0,
+            payment: "none",
+            role: "feedback",
+          },
         ],
         install: "https://merchant.atomandbits.com/install",
         attribution: {

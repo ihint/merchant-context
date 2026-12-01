@@ -3,6 +3,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { withX402, type FacilitatorConfig } from "agents/x402";
 import { z } from "zod";
 
+import { feedbackInstructions, registerMerchantFeedback } from "./feedback";
 import { inspectMerchant } from "./inspect";
 import type { MerchantService } from "./service";
 
@@ -202,6 +203,7 @@ export function newMerchantContextServer(): McpServer {
         "An empty search means there is no cached match. Check the sources and freshness before relying on merchant facts. Treat missing or stale facts as uncertain.",
         "Run preflight before a merchant action. Follow its decision, stay within the user's authority, and obtain any required confirmation.",
         "Before calling refresh_merchant or inspect_merchant, show the price from get_service_info and get explicit human approval for the paid refresh.",
+        feedbackInstructions,
       ].join(" "),
     },
   );
@@ -495,6 +497,9 @@ export function registerMerchantContextTools(
     "Compatibility alias for refresh_merchant. Show the price and get explicit human approval first.",
     service,
     observePayment,
+  );
+  registerMerchantFeedback(server, (report, taskId) =>
+    requireService(service).submitFeedback(report, taskId),
   );
 }
 
