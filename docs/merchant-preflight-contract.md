@@ -65,6 +65,10 @@ It requires an explicit `approved: true` input before it can inspect, settle, or
 
 `search_merchants` filters cached records by item or service, geography, price, timing, policy, action support, and freshness.
 
+Pass both `maximum_price_amount` and `maximum_price_currency` to set a price cap. If either field is missing, the tool returns `isError: true` and names the missing field.
+
+When no cached records match, the first MCP text block remains `[]`. A second text block explains the empty result and points to `resolve_merchant` for a known URL.
+
 Search order uses sourced match fields and a stable origin tie-break.
 
 Merchant Context adoption, payment, refresh history, and referral volume do not change search order.
